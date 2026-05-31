@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Clasificador de Paralelogramos</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            user-select: none;
+        }
+
+        body {
+            background-color: #f4f7f6;
+            color: #2c3e50;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+            min-height: 100vh;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 20px;
+            max-width: 800px;
+        }
+
+        h1 {
+            color: #1a365d;
+            font-size: 1.8rem;
+            margin-bottom: 8px;
+        }
+
+        p.instruction {
+            color: #4a5568;
+            font-size: 1rem;
+            line-height: 1.5;
+        }
+
+        .main-container {
+            width: 100%;
+            max-width: 900px;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Barra de Herramientas */
+        .toolbar {
+            background-color: #e2e8f0;
+            padding: 15px;
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            flex-wrap: wrap;
+            border-bottom: 2px solid #cbd5e1;
+        }
+
+        .btn {
+            background-color: #fff;
+            color: #2d3748;
+            border: 1px solid #cbd5e1;
+            padding: 10px 20px;
+            font-size: 0.95rem;
+            font-weight: bold;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .btn:hover { background-color: #f8fafc; transform: translateY(-1px); }
+        .btn.active { background-color: #3182ce; color: white; border-color: #2b6cb0; }
+
+        /* Área de Trabajo */
+        .workspace {
+            position: relative;
+            width: 100%;
+            height: 550px;
+            background-color: #fafbfc;
+            border-bottom: 2px solid #cbd5e1;
+            touch-action: none;
+        }
+
+        canvas {
+            background-color: transparent;
+            cursor: grab;
+        }
+        canvas:active { cursor: grabbing; }
+
+        /* Panel de Clasificación */
+        .classification-panel {
+            padding: 20px;
+            text-align: center;
+            background-color: #fff;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .class-badge {
+            font-size: 1.6rem;
+            font-weight: 800;
+            padding: 12px 30px;
+            border-radius: 50px;
+            color: white;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+
+        .desc-text {
+            font-size: 1.15rem;
+            color: #4a5568;
+            font-weight: 500;
+            max-width: 700px;
+        }
+
+        .congruence-text {
+            display: flex;
+            gap: 20px;
+            margin-top: 5px;
+            font-size: 1.05rem;
+            font-weight: 600;
+            color: #2c3e50;
+        }
+
+        .congruence-text span {
+            background: #e2e8f0;
+            padding: 5px 12px;
+            border-radius: 4px;
+        }
+
+        /* Colores de las figuras */
+        .bg-cuadrado { background-color: #8e44ad; } 
+        .bg-rectangulo { background-color: #2980b9; } 
+        .bg-rombo { background-color: #27ae60; } 
+        .bg-romboide { background-color: #d35400; } 
+
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>Clasificador de Paralelogramos</h1>
+        <p class="instruction">
+            Arrastra los vértices <strong>A, B o D</strong>. El vértice <strong>C</strong> se calculará automáticamente para garantizar que la figura siempre sea un paralelogramo. Observa cómo los ángulos y lados opuestos se mantienen congruentes.
+        </p>
+    </header>
+
+    <div class="main-container">
+        <div class="toolbar">
+            <button class="btn" id="btnCuadrado">Cuadrado</button>
+            <button class="btn" id="btnRectangulo">Rectángulo</button>
+            <button class="btn" id="btnRombo">Rombo</button>
+            <button class="btn active" id="btnRomboide">Romboide</button>
+        </div>
+
+        <div class="workspace">
+            <canvas id="geometryCanvas" width="900" height="550"></canvas>
+        </div>
+
+        <div class="classification-panel">
+            <div id="classBadge" class="class-badge bg-romboide">Romboide</div>
+            <div id="classDesc" class="desc-text">Lados adyacentes desiguales y ángulos oblicuos (no rectos).</div>
+            <div class="congruence-text">
+                <span id="textLados">Lados: AB = CD, AD = BC</span>
+                <span id="textAngulos">Ángulos: ∠A = ∠C, ∠B = ∠D</span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('geometryCanvas');
+        const ctx = canvas.getContext('2d');
+        const badge = document.getElementById('classBadge');
+        const desc = document.getElementById('classDesc');
+        const textLados = document.getElementById('textLados');
+        
+        // El vértice C se calcula con: C = B + D - A
+        let points = {
+            A: { x: 260, y: 420, isDraggable: true },
+            B: { x: 580, y: 420, isDraggable: true },
+            D: { x: 380, y: 140, isDraggable: true },
+            C: { x: 0, y: 0, isDraggable: false }
+        };
+
+        let draggedPoint = null;
+        const GRID_SIZE = 40; 
+        const SNAP_RADIUS = 25;
+        const PX_PER_CM = 40; // Escala: 40 píxeles = 1 cm
+
+        // --- FUNCIONES MATEMÁTICAS ---
+        function distance(p1, p2) {
+            return Math.hypot(p2.x - p1.x, p2.y - p1.y);
+        }
+
+        function getAngle(pCenter, p1, p2) {
+            const a = Math.atan2(p1.y - pCenter.y, p1.x - pCenter.x);
+            const b = Math.atan2(p2.y - pCenter.y, p2.x - pCenter.x);
+            let angle = b - a;
+            if (angle < 0) angle += 2 * Math.PI;
+            return angle;
+        }
+
+        function getDotProduct(A, B, C) {
+            let v1 = { x: B.x - A.x, y: B.y - A.y };
+            let v2 = { x: C.x - A.x, y: C.y - A.y };
+            return v1.x * v2.x + v1.y * v2.y;
+        }
+
+        function updateComputedPoint() {
+            // Suma de vectores para mantener el paralelogramo
+            points.C.x = points.B.x + points.D.x - points.A.x;
+            points.C.y = points.B.y + points.D.y - points.A.y;
+        }
+
+        // --- FUNCIONES DE DIBUJO ---
+        function drawGrid() {
+            ctx.strokeStyle = '#e2e8f0';
+            ctx.lineWidth = 1;
+            for (let x = 0; x <= canvas.width; x += GRID_SIZE) {
+                ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+            }
+            for (let y = 0; y <= canvas.height; y += GRID_SIZE) {
+                ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+            }
+        }
+
+        function drawDimension(p1, p2, text, offsetDir = 1) {
+            const dx = p2.x - p1.x;
+            const dy = p2.y - p1.y;
+            const len = Math.hypot(dx, dy);
+            if (len === 0) return;
+
+            // Vector unitario y normal
+            const ux = dx / len;
+            const uy = dy / len;
+            const nx = -uy * offsetDir;
+            const ny = ux * offsetDir;
+
+            const offset = 40; // Pixeles hacia AFUERA
+            const p1Offset = { x: p1.x + nx * offset, y: p1.y + ny * offset };
+            const p2Offset = { x: p2.x + nx * offset, y: p2.y + ny * offset };
+
+            // Dibujar línea punteada
+            ctx.beginPath();
+            ctx.moveTo(p1Offset.x, p1Offset.y);
+            ctx.lineTo(p2Offset.x, p2Offset.y);
+            ctx.strokeStyle = '#4a5568';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([5, 5]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Texto en el medio
+            const midX = (p1Offset.x + p2Offset.x) / 2;
+            const midY = (p1Offset.y + p2Offset.y) / 2;
+            
+            // Empujar el texto un poco más afuera
+            const textX = midX + nx * 15;
+            const textY = midY + ny * 15;
+
+            ctx.fillStyle = '#1a202c';
+            ctx.font = 'bold 16px Arial';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(text, textX, textY);
+        }
+
+        // Garantizar que se dibuje el ángulo INTERNO (<180 grados)
+        function drawAngleArc(center, p1, p2, angleDeg, isDouble) {
+            const radius = 35;
+            let a1 = Math.atan2(p1.y - center.y, p1.x - center.x);
+            let a2 = Math.atan2(p2.y - center.y, p2.x - center.x);
+
+            // Encontrar la distancia angular más corta (el ángulo interno)
+            let diff = a2 - a1;
+            while (diff < -Math.PI) diff += 2 * Math.PI;
+            while (diff > Math.PI) diff -= 2 * Math.PI;
+
+            let startAngle = a1;
+            let endAngle = a1 + diff;
+            
+            // Asegurarnos de dibujar siempre el barrido positivo
+            if (diff < 0) {
+                startAngle = a1 + diff;
+                endAngle = a1;
+            }
+
+            // Dibujar el arco principal
+            ctx.beginPath();
+            ctx.arc(center.x, center.y, radius, startAngle, endAngle);
+            ctx.strokeStyle = '#c0392b';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // Dibujar arco doble si aplica
+            if (isDouble) {
+                ctx.beginPath();
+                ctx.arc(center.x, center.y, radius - 6, startAngle, endAngle);
+                ctx.stroke();
+            }
+
+            // Dibujar texto
+            const bisector = startAngle + Math.abs(diff) / 2;
+            const textDist = radius + 20;
+            const textX = center.x + Math.cos(bisector) * textDist;
+            const textY = center.y + Math.sin(bisector) * textDist;
+
+            ctx.fillStyle = '#2c3e50';
+            ctx.font = 'bold 15px Arial';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(Math.round(angleDeg) + '°', textX, textY);
+        }
+
+        // --- MOTOR PRINCIPAL ---
+        function updateAndRender() {
+            updateComputedPoint();
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            drawGrid();
+
+            const A = points.A, B = points.B, C = points.C, D = points.D;
+
+            // Cálculos geométricos
+            const lenAB = distance(A, B);
+            const lenAD = distance(A, D);
+            const cmAB = (lenAB / PX_PER_CM).toFixed(1);
+            const cmAD = (lenAD / PX_PER_CM).toFixed(1);
+
+            // Tolerancia para errores de pixel
+            const isEquilateral = Math.abs(lenAB - lenAD) < 1; 
+            const dotA = getDotProduct(A, B, D);
+            const isRectangular = Math.abs(dotA) < 100; // Tolerancia para ángulo de 90°
+
+            // Calcular ángulos
+            let angleA_rad = getAngle(A, B, D);
+            if (angleA_rad > Math.PI) angleA_rad = 2*Math.PI - angleA_rad;
+            let angleA_deg = angleA_rad * 180 / Math.PI;
+            
+            // En un paralelogramo C=A, y B=D = 180 - A
+            let angleB_deg = 180 - angleA_deg;
+
+            // Clasificación
+            let type = "Romboide";
+            let colorClass = "bg-romboide";
+            let descText = "Lados adyacentes desiguales y ángulos oblicuos (no rectos).";
+            let btnId = "btnRomboide";
+
+            if (isEquilateral && isRectangular) {
+                type = "Cuadrado"; colorClass = "bg-cuadrado"; btnId = "btnCuadrado";
+                descText = "4 lados iguales y 4 ángulos rectos (90°).";
+            } else if (!isEquilateral && isRectangular) {
+                type = "Rectángulo"; colorClass = "bg-rectangulo"; btnId = "btnRectangulo";
+                descText = "Lados opuestos iguales y 4 ángulos rectos (90°).";
+            } else if (isEquilateral && !isRectangular) {
+                type = "Rombo"; colorClass = "bg-rombo"; btnId = "btnRombo";
+                descText = "4 lados iguales, ángulos opuestos iguales (oblicuos).";
+            }
+
+            // Actualizar interfaz
+            badge.textContent = type;
+            badge.className = `class-badge ${colorClass}`;
+            desc.textContent = descText;
+            document.querySelectorAll('.toolbar .btn').forEach(b => b.classList.remove('active'));
+            document.getElementById(btnId).classList.add('active');
+
+            if (isEquilateral) textLados.innerHTML = `Lados: Todos congruentes (${cmAB} cm)`;
+            else textLados.innerHTML = `Lados: AB=CD (${cmAB} cm), AD=BC (${cmAD} cm)`;
+
+            // --- DIBUJAR FIGURA ---
+            ctx.beginPath();
+            ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y);
+            ctx.lineTo(C.x, C.y); ctx.lineTo(D.x, D.y);
+            ctx.closePath();
+            
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+            ctx.fill();
+            ctx.strokeStyle = '#2c3e50';
+            ctx.lineWidth = 3;
+            ctx.lineJoin = 'round';
+            ctx.stroke();
+
+            // --- DIBUJAR MEDIDAS AFUERA (offsetDir = 1) ---
+            drawDimension(A, B, cmAB + " cm", 1);
+            drawDimension(B, C, cmAD + " cm", 1);
+            drawDimension(C, D, cmAB + " cm", 1);
+            drawDimension(D, A, cmAD + " cm", 1);
+
+            // --- DIBUJAR ÁNGULOS INTERNOS ---
+            const isObtuseA = angleA_deg > 90.1;
+            drawAngleArc(A, B, D, angleA_deg, isObtuseA);
+            drawAngleArc(C, D, B, angleA_deg, isObtuseA);
+
+            drawAngleArc(B, A, C, angleB_deg, !isObtuseA);
+            drawAngleArc(D, C, A, angleB_deg, !isObtuseA);
+
+            // --- DIBUJAR VÉRTICES ---
+            Object.keys(points).forEach(key => {
+                const p = points[key];
+                
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.isDraggable ? 8 : 6, 0, Math.PI * 2);
+                ctx.fillStyle = p.isDraggable ? '#2d3748' : '#718096';
+                ctx.fill();
+                ctx.strokeStyle = '#fff';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                ctx.fillStyle = '#2d3748';
+                ctx.font = 'bold 18px Arial';
+                
+                let lx = p.x - 20; let ly = p.y + 25;
+                if(key === 'C') { lx = p.x + 10; ly = p.y - 10; }
+                if(key === 'D') { lx = p.x - 25; ly = p.y - 10; }
+                if(key === 'B') { lx = p.x + 10; ly = p.y + 25; }
+
+                ctx.fillText(key, lx, ly);
+            });
+        }
+
+        // --- INTERACCIÓN ---
+        function getMousePos(e) {
+            let rect = canvas.getBoundingClientRect();
+            let clientX = e.clientX, clientY = e.clientY;
+            if (e.touches && e.touches.length > 0) {
+                clientX = e.touches[0].clientX; clientY = e.touches[0].clientY;
+            }
+            return { x: clientX - rect.left, y: clientY - rect.top };
+        }
+
+        function handleDown(e) {
+            e.preventDefault();
+            let pos = getMousePos(e);
+            
+            draggedPoint = null;
+            ['A', 'B', 'D'].forEach(key => {
+                if (distance(pos, points[key]) < SNAP_RADIUS * 2) {
+                    draggedPoint = points[key];
+                }
+            });
+        }
+
+        function handleMove(e) {
+            if (!draggedPoint) return;
+            e.preventDefault();
+            let pos = getMousePos(e);
+            
+            draggedPoint.x = Math.round(pos.x / GRID_SIZE) * GRID_SIZE;
+            draggedPoint.y = Math.round(pos.y / GRID_SIZE) * GRID_SIZE;
+            
+            updateAndRender();
+        }
+
+        function handleUp(e) { draggedPoint = null; }
+
+        canvas.addEventListener('mousedown', handleDown);
+        document.addEventListener('mousemove', handleMove);
+        document.addEventListener('mouseup', handleUp);
+        canvas.addEventListener('touchstart', handleDown, { passive: false });
+        document.addEventListener('touchmove', handleMove, { passive: false });
+        document.addEventListener('touchend', handleUp);
+
+        // --- BOTONES ---
+        document.getElementById('btnRomboide').addEventListener('click', () => {
+            points.A = { x: 260, y: 420, isDraggable: true };
+            points.B = { x: 580, y: 420, isDraggable: true };
+            points.D = { x: 380, y: 140, isDraggable: true };
+            updateAndRender();
+        });
+
+        document.getElementById('btnRectangulo').addEventListener('click', () => {
+            points.A = { x: 260, y: 420, isDraggable: true };
+            points.B = { x: 620, y: 420, isDraggable: true };
+            points.D = { x: 260, y: 180, isDraggable: true };
+            updateAndRender();
+        });
+
+        document.getElementById('btnRombo').addEventListener('click', () => {
+            points.A = { x: 420, y: 460, isDraggable: true };
+            points.B = { x: 620, y: 300, isDraggable: true };
+            points.D = { x: 220, y: 300, isDraggable: true };
+            updateAndRender();
+        });
+
+        document.getElementById('btnCuadrado').addEventListener('click', () => {
+            points.A = { x: 300, y: 420, isDraggable: true };
+            points.B = { x: 540, y: 420, isDraggable: true };
+            points.D = { x: 300, y: 180, isDraggable: true };
+            updateAndRender();
+        });
+
+        updateAndRender();
+
+    </script>
+</body>
+</html>
